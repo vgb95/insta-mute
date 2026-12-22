@@ -13,7 +13,7 @@
 
 Añade un botón de silenciar en cada tuit ajeno de X y uno de papelera en tus propios tuits, con el mismo estilo que el de Grok. **Un solo clic** y el autor queda silenciado (o tu tuit borrado) al instante, sin pasos intermedios.
 
-![Demo](https://via.placeholder.com/800x450/1a1a2e/ffffff?text=🤫+Insta+Mute+en+acción)
+![Demo de Insta Mute: silenciar a un autor y borrar un tuit propio](demo.gif)
 
 *→ Aparece una animación "shhh!" cuando se silencia a alguien.*
 
