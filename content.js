@@ -1,257 +1,220 @@
 (function () {
   'use strict'
 
+  // X ya no usa data-testid: nos apoyamos en los nombres de icono, que no dependen del idioma.
+  const icon = (name) => `[data-icon="${name}"], use[href="#${name}"]`
+
   const CSS = `
-    .insta-mute-btn {
-      background: none; border: none; cursor: pointer;
-      font-size: 14px; line-height: 1; padding: 3px;
-      border-radius: 9999px; transition: all 0.15s;
-      opacity: 0.4; display: inline-flex; align-items: center;
-      justify-content: center; width: 26px; height: 26px;
-      flex-shrink: 0; margin: 0 2px;
+    .im-delete:hover { color: rgb(244, 33, 46) !important; }
+    .im-toast {
+      position: fixed; z-index: 2147483647; pointer-events: none;
+      display: flex; align-items: center; gap: 8px; white-space: nowrap;
+      padding: 10px 18px; border-radius: 9999px;
+      background: #000; color: #fff; border: 1px solid #2f3336;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+      font: 700 15px/20px TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      animation: im-toast 1.8s both;
     }
-    .insta-mute-btn:hover {
-      background: rgba(239, 68, 68, 0.15); opacity: 1; transform: scale(1.2);
+    .im-toast svg { width: 18px; height: 18px; }
+    .im-toast span span {
+      display: inline-block; white-space: pre;
+      animation: im-letter 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
-    .insta-mute-shhh {
-      position: fixed;
-      font: bold 22px 'Comic Sans MS', 'Comic Sans', cursive, sans-serif;
-      background: rgba(0, 0, 0, 0.85); color: #fff;
-      padding: 3px 12px; border-radius: 14px;
-      pointer-events: none; z-index: 999999;
-      text-shadow: 1px 1px 0 #000;
-      animation: imPop 0.3s ease-out, imFade 1s 0.3s forwards;
-      white-space: nowrap;
+    @keyframes im-toast {
+      0%   { opacity: 0; transform: translateY(8px) scale(0.92); }
+      15%  { opacity: 1; transform: none; animation-timing-function: linear; }
+      78%  { opacity: 1; transform: none; animation-timing-function: ease-in; }
+      100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
     }
-    @keyframes imPop {
-      0% { transform: scale(0); opacity: 0; }
-      60% { transform: scale(1.35); }
-      100% { transform: scale(1); opacity: 1; }
+    @keyframes im-letter {
+      from { opacity: 0; transform: translateY(6px); filter: blur(4px); }
     }
-    @keyframes imFade {
-      to { opacity: 0; transform: translateY(-22px); }
+    @media (prefers-reduced-motion: reduce) {
+      .im-toast, .im-toast span span { animation-name: none; }
     }
   `
 
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-  let currentUserHandle = null
-
-  function injectStyles() {
-    const s = document.createElement('style')
-    s.textContent = CSS
-    document.head.appendChild(s)
+  // Iconos de línea con el mismo trazo que el de Grok
+  const PATHS = {
+    mute: 'M11 5 6.5 8.5H3v7h3.5L11 19V5zM15.5 9.5l5 5M20.5 9.5l-5 5',
+    delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   }
 
-  function getCurrentUserHandle() {
-    try {
-      const link = document.querySelector(
-        'a[data-testid="AppTabBar_Profile_Link"]'
-      )
-      if (link) return link.getAttribute('href').replace('/', '')
-    } catch {}
-    return null
-  }
+  const svg = (kind) =>
+    `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[kind]}"/></svg>`
 
-  function getAuthorHandle(article) {
-    try {
-      const nameArea = article.querySelector('[data-testid="User-Name"]')
-      if (nameArea) {
-        const link = nameArea.querySelector('a[href^="/"]')
-        if (link) return link.getAttribute('href').replace('/', '')
-      }
-      const allLinks = article.querySelectorAll('a[href^="/"]')
-      for (const link of allLinks) {
-        const href = link.getAttribute('href')
-        if (href && /^\/[a-zA-Z0-9_]+$/.test(href) && !href.includes('?')) {
-          if (link.getAttribute('role') === 'link') {
-            return href.replace('/', '')
-          }
-        }
-      }
-    } catch {}
-    return null
-  }
-
-  function findInsertionPoint(article) {
-    // Priority 1: Grok button (left of "Explain this")
-    const grokSelectors = [
-      'button[data-testid="grok"]',
-      'button[aria-label*="Grok" i]',
-      'button[aria-label*="Explain" i]',
-      '[data-testid="grok"]',
-    ]
-    for (const sel of grokSelectors) {
-      const el = article.querySelector(sel)
-      if (el) {
-        const btn = el.tagName === 'BUTTON' ? el : el.querySelector('button') || el
-        return { parent: btn.parentNode, ref: btn }
-      }
-    }
-
-    // Priority 2: caret / "More" button (···)
-    const more = article.querySelector('button[data-testid="caret"], [aria-label="More"]')
-    if (more) {
-      const btn = more.tagName === 'BUTTON' ? more : more.querySelector('button') || more
-      return { parent: btn.parentNode, ref: btn }
-    }
-
-    // Priority 3: role="group" actions bar — append
-    const group = article.querySelector('[role="group"]')
-    if (group) return { parent: group, ref: null }
-
-    // Priority 4: any known action button, insert after last one
-    const known = article.querySelectorAll(
-      'button[data-testid*="like"], button[data-testid*="reply"], button[data-testid*="retweet"], button[data-testid*="bookmark"], button[data-testid*="view"]'
-    )
-    if (known.length) {
-      const last = known[known.length - 1]
-      return { parent: last.parentNode, ref: last.nextSibling }
-    }
-
-    return null
-  }
-
-  function showShhh(x, y) {
+  function toast(anchor, kind, text) {
     const el = document.createElement('div')
-    el.className = 'insta-mute-shhh'
-    el.textContent = 'shhh! 🤫'
-    el.style.left = Math.max(0, x - 20) + 'px'
-    el.style.top = Math.max(0, y + 5) + 'px'
+    el.className = 'im-toast'
+    el.setAttribute('role', 'status')
+    el.innerHTML = svg(kind) + '<span></span>'
+    ;[...text].forEach((char, i) => {
+      const letter = document.createElement('span')
+      letter.textContent = char
+      letter.style.animationDelay = 0.1 + i * Math.min(0.07, 0.5 / text.length) + 's'
+      el.lastChild.appendChild(letter)
+    })
     document.body.appendChild(el)
-    setTimeout(() => el.remove(), 1400)
+
+    // Centrado sobre el botón, sin salirse de la ventana
+    const x = anchor.left + anchor.width / 2 - el.offsetWidth / 2
+    const y = anchor.top - el.offsetHeight - 8
+    el.style.left = Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + 'px'
+    el.style.top = (y < 8 ? anchor.bottom + 8 : y) + 'px'
+    setTimeout(() => el.remove(), 1800)
   }
 
-  async function handleMute(btn, article, handle) {
-    const rect = btn.getBoundingClientRect()
-
-    try {
-      // Click the "More" / caret button to open menu
-      const caret = article.querySelector(
-        'button[data-testid="caret"], [aria-label="More"]'
-      )
-      if (!caret) return
-      const caretBtn = caret.tagName === 'BUTTON' ? caret : caret.querySelector('button') || caret
-      caretBtn.click()
-
-      await sleep(200)
-
-      // Find "Silenciar" or "Mute @" in the dropdown
-      const items = document.querySelectorAll(
-        'div[role="menuitem"], [data-testid="mute"]'
-      )
-      let clicked = false
-      for (const item of items) {
-        if (
-          item.textContent.includes('Silenciar') ||
-          item.textContent.includes('Mute @')
-        ) {
-          item.click()
-          clicked = true
-          break
+  function waitFor(find, timeout = 3000) {
+    return new Promise((resolve) => {
+      const start = Date.now()
+      const timer = setInterval(() => {
+        const el = find()
+        if (el || Date.now() - start >= timeout) {
+          clearInterval(timer)
+          resolve(el || null)
         }
-      }
-      if (!clicked) {
-        console.warn('[Insta Mute] Mute option not found in menu')
-        return
-      }
-
-      await sleep(150)
-
-      showShhh(rect.left, rect.bottom + 5)
-      btn.remove()
-    } catch (err) {
-      console.error('[Insta Mute] handleMute error:', err)
-    }
+      }, 50)
+    })
   }
 
-  function processTweet(article) {
-    const status = article.getAttribute('data-insta-mute')
-    if (status) return
-    article.setAttribute('data-insta-mute', 'processing')
+  // Abre el menú ··· del tuit y devuelve la opción con ese icono
+  async function menuItem(article, iconName, extra = () => true) {
+    const caret = article.querySelector(icon('icon-more-dots-hor'))?.closest('button')
+    if (!caret) return null
+    caret.click()
+    return waitFor(() =>
+      [...document.querySelectorAll('[role="menuitem"]')].find(
+        (item) => item.querySelector(icon(iconName)) && extra(item)
+      )
+    )
+  }
 
-    // Skip own tweets
-    if (currentUserHandle) {
-      const handle = getAuthorHandle(article)
-      if (handle === currentUserHandle) {
-        article.setAttribute('data-insta-mute', 'own')
-        return
-      }
+  function closeMenu() {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+  }
+
+  async function mute(article, rect) {
+    // "Silenciar a @x", no "Silenciar esta conversación" (mismo icono)
+    const item = await menuItem(article, 'icon-sound-off', (i) => i.textContent.includes('@'))
+    if (!item) {
+      closeMenu()
+      return false
     }
+    item.click()
+    toast(rect, 'mute', 'shhh…')
+    return true
+  }
 
-    const point = findInsertionPoint(article)
-    if (!point) {
-      console.warn('[Insta Mute] No insertion point found', article)
-      article.setAttribute('data-insta-mute', 'no-point')
-      return
+  async function remove(article, rect) {
+    const item = await menuItem(article, 'icon-trashcan')
+    if (!item) {
+      closeMenu()
+      return false
     }
+    item.click()
+    const confirm = await waitFor(() =>
+      document.querySelector('[role="dialog"] button.bg-btn-destructive')
+    )
+    if (!confirm) return false
+    confirm.click()
+    toast(rect, 'delete', 'Post eliminado')
+    return true
+  }
 
-    const handle = getAuthorHandle(article)
-    const btn = document.createElement('button')
-    btn.className = 'insta-mute-btn'
-    btn.title = 'Silenciar a @' + (handle || '')
-    btn.textContent = '🤫'
-    btn.setAttribute('aria-label', 'Silenciar a @' + (handle || ''))
+  function currentUser() {
+    // El avatar del menú de cuenta lleva alt="@usuario"
+    return document.querySelector('button[aria-haspopup] img[alt^="@"]')
+      ?.alt.slice(1)
+      .toLowerCase()
+  }
 
-    if (point.ref) {
-      point.parent.insertBefore(btn, point.ref)
-    } else {
-      point.parent.appendChild(btn)
-    }
+  function author(article) {
+    const link =
+      article.querySelector('a[id$="-time"]') || article.querySelector('a[href*="/status/"]')
+    // Los anuncios no tienen enlace con hora: vale el primer enlace a un perfil
+    const href =
+      link?.getAttribute('href') ||
+      [...article.querySelectorAll('a[href^="/"]')]
+        .map((a) => a.getAttribute('href'))
+        .find((h) => /^\/\w+$/.test(h))
+    return href?.split('/')[1].toLowerCase()
+  }
 
-    btn.addEventListener('click', function (e) {
-      e.stopPropagation()
+  function makeButton(anchor, kind, handle, article) {
+    // Clonar el botón de X hereda tamaño, color, hover y tema claro/oscuro
+    const btn = anchor.cloneNode(true)
+    btn.removeAttribute('id')
+    btn.removeAttribute('data-base-ui-tooltip-trigger')
+    btn.removeAttribute('data-engagement-action')
+    btn.classList.add('im-btn', 'im-' + kind)
+    const label = kind === 'delete' ? 'Borrar mi post' : 'Silenciar a @' + handle
+    btn.title = label
+    btn.setAttribute('aria-label', label)
+    btn.querySelector('svg').outerHTML = svg(kind)
+
+    btn.addEventListener('click', async (e) => {
       e.preventDefault()
-      handleMute(this, article, handle)
+      e.stopPropagation()
+      if (btn.disabled) return
+      btn.disabled = true
+      const rect = btn.getBoundingClientRect()
+      if (await (kind === 'delete' ? remove : mute)(article, rect)) {
+        article.dataset.imDone = handle
+        btn.remove()
+      } else {
+        btn.disabled = false
+        toast(rect, kind, kind === 'delete' ? 'No se pudo borrar' : 'No se pudo silenciar')
+      }
     })
-
-    article.setAttribute('data-insta-mute', 'injected')
+    return btn
   }
 
-  function sweepTweets() {
-    document
-      .querySelectorAll('article[data-testid="tweet"]')
-      .forEach(function (article) {
-        const status = article.getAttribute('data-insta-mute')
-        if (status === 'injected' && !article.querySelector('.insta-mute-btn')) {
-          article.removeAttribute('data-insta-mute')
-          processTweet(article)
-        }
-      })
+  function sync() {
+    const me = currentUser()
+    if (!me) return
+
+    for (const article of document.querySelectorAll('article')) {
+      if (article.parentElement.closest('article')) continue // tuit citado
+
+      const handle = author(article)
+      if (!handle || article.dataset.imDone === handle) continue
+
+      // A la izquierda de Grok; si ese tuit no lo tiene, junto a marcador
+      // ("button :is": la línea "Traducido de..." lleva un icono de Grok que no es botón)
+      const anchor = (
+        article.querySelector(`button :is(${icon('icon-logo-grok')})`) ||
+        article.querySelector(`button :is(${icon('icon-bookmark')})`)
+      )?.closest('button')
+      if (!anchor) continue
+
+      // En tus posts, papelera; en los demás, silenciar
+      const kind = handle === me ? 'delete' : 'mute'
+      const key = kind + ':' + handle
+      const old = article.querySelector('.im-btn')
+      if (old?.dataset.imKey === key) continue // X recicla nodos al hacer scroll
+      old?.remove()
+
+      const btn = makeButton(anchor, kind, handle, article)
+      btn.dataset.imKey = key
+      anchor.before(btn)
+    }
   }
 
-  function init() {
-    currentUserHandle = getCurrentUserHandle()
-    console.log('[Insta Mute] Usuario actual: @' + currentUserHandle)
+  const style = document.createElement('style')
+  style.textContent = CSS
+  document.head.appendChild(style)
 
-    document
-      .querySelectorAll('article[data-testid="tweet"]')
-      .forEach(processTweet)
+  let queued = false
+  new MutationObserver(() => {
+    if (queued) return
+    queued = true
+    setTimeout(() => {
+      queued = false
+      sync()
+    }, 100)
+  }).observe(document.body, { childList: true, subtree: true })
 
-    const target =
-      document.querySelector('div[data-testid="primaryColumn"]') ||
-      document.querySelector('main') ||
-      document.body
-
-    console.log('[Insta Mute] Observando:', target)
-
-    const observer = new MutationObserver(function () {
-      document
-        .querySelectorAll('article[data-testid="tweet"]')
-        .forEach(processTweet)
-    })
-
-    observer.observe(target, { childList: true, subtree: true })
-
-    setInterval(sweepTweets, 2000)
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
-      injectStyles()
-      init()
-    })
-  } else {
-    injectStyles()
-    init()
-  }
+  sync()
 })()

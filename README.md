@@ -1,6 +1,6 @@
 # 🤫 Insta Mute for X
 
-**Silencia usuarios de X (Twitter) al instante con un solo clic.**
+**Silencia usuarios de X (Twitter) al instante con un solo clic y borra tus propios tuits con 🗑️.**
 
 [![GitHub release](https://img.shields.io/github/v/release/vgb95/insta-mute?style=flat&label=versión)](https://github.com/vgb95/insta-mute/releases)
 [![Licencia](https://img.shields.io/badge/licencia-MIT-green?style=flat)](LICENSE)
@@ -11,7 +11,7 @@
 
 ## 🎯 ¿Qué hace?
 
-Añade un botón 🤫 en cada tuit de X. **Un solo clic** y el autor queda silenciado al instante, sin pasos intermedios ni confirmaciones.
+Añade un botón de silenciar en cada tuit ajeno de X y uno de papelera en tus propios tuits, con el mismo estilo que el de Grok. **Un solo clic** y el autor queda silenciado (o tu tuit borrado) al instante, sin pasos intermedios.
 
 ![Demo](https://via.placeholder.com/800x450/1a1a2e/ffffff?text=🤫+Insta+Mute+en+acción)
 
@@ -21,9 +21,10 @@ Añade un botón 🤫 en cada tuit de X. **Un solo clic** y el autor queda silen
 
 | | |
 |---|---|
-| ⚡ **Instantáneo** | Un clic → silenciado. Sin menús, sin confirmaciones. |
-| 🤫 **Animación** | Aparece un divertido "shhh!" al silenciar. |
-| 🧹 **Invisible en tus tuits** | El botón no aparece en tus propios posts. |
+| ⚡ **Instantáneo** | Un clic → silenciado o borrado. Sin menús, sin confirmaciones. |
+| 🤫 **Animación** | Un "shhh…" de 1,8 s al estilo de X al silenciar. |
+| 🗑️ **Borrado propio** | Botón de papelera en tus tuits; auto-confirma el diálogo nativo de X y muestra "tuit borrado". |
+| 🧹 **Un botón por tuit** | Silenciar en los ajenos, papelera en los tuyos. |
 | 🌐 **Multi-idioma** | Funciona en español e inglés. |
 | 🔄 **Auto-reparación** | Si X regenera el DOM, el botón se recoloca solo. |
 | 🪶 **Ligero** | Sin dependencias, sin frameworks, sin tracking. |
